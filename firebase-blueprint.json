@@ -1,0 +1,206 @@
+{
+  "entities": {
+    "KanbanCard": {
+      "title": "KanbanCard",
+      "description": "A finite, atomic task card on the user's Pull & Flow Kanban board.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID of the authenticated user who owns this card.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Concise, finishable task title (20-90 minute unit).",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional brief checklist or context notes.",
+          "maxLength": 1000
+        },
+        "lane": {
+          "type": "string",
+          "description": "Horizontal swimlane separating deep study/work from life upkeep.",
+          "enum": ["deep_work", "life_admin"]
+        },
+        "column": {
+          "type": "string",
+          "description": "Current workflow stage or waiting parking spot.",
+          "enum": ["backlog", "ready", "doing", "done", "waiting"]
+        },
+        "estimateMinutes": {
+          "type": "number",
+          "description": "Estimated effort in minutes (5 to 240)."
+        },
+        "energy": {
+          "type": "string",
+          "description": "Energy level suited for pulling this card.",
+          "enum": ["high_focus", "low_energy"]
+        },
+        "waitingOn": {
+          "type": "string",
+          "description": "External blocker description when parked in waiting.",
+          "maxLength": 200
+        },
+        "order": {
+          "type": "number",
+          "description": "Display ordering index within the lane and column."
+        },
+        "enteredDoingAt": {
+          "type": "number",
+          "description": "Epoch milliseconds when card entered Doing (0 if not in Doing)."
+        },
+        "completedAt": {
+          "type": "number",
+          "description": "Epoch milliseconds when card crossed into Done (0 if not Done)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the card was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last card modification."
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "notes",
+        "lane",
+        "column",
+        "estimateMinutes",
+        "energy",
+        "waitingOn",
+        "order",
+        "enteredDoingAt",
+        "completedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BoardSettings": {
+      "title": "BoardSettings",
+      "description": "User's WIP cap preferences for their personal Pull & Flow board.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID of the authenticated board owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "deepWorkWipCap": {
+          "type": "number",
+          "description": "Active WIP cap for Deep Work / Study lane (1 to 2)."
+        },
+        "lifeAdminWipCap": {
+          "type": "number",
+          "description": "Active WIP cap for Life Admin / Errands lane (1 to 2)."
+        },
+        "readyCap": {
+          "type": "number",
+          "description": "Combined Ready buffer cap across both lanes (3 to 5)."
+        },
+        "showLifeLane": {
+          "type": "boolean",
+          "description": "Whether the Life Admin & Errands lane is shown on the board."
+        },
+        "showWaitingTray": {
+          "type": "boolean",
+          "description": "Whether the Waiting parking spot section is shown on the board."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when settings were initialized."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when settings were updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "deepWorkWipCap",
+        "lifeAdminWipCap",
+        "readyCap",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WeeklyFlush": {
+      "title": "WeeklyFlush",
+      "description": "Immutable weekly summary recorded when the user flushes their Done column.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID of the authenticated board owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "weekLabel": {
+          "type": "string",
+          "description": "Human-readable date range or week label for the flush.",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "deepWorkCount": {
+          "type": "number",
+          "description": "Number of Deep Work / Study cards finished in this flush."
+        },
+        "lifeAdminCount": {
+          "type": "number",
+          "description": "Number of Life Admin / Errands cards finished in this flush."
+        },
+        "totalCount": {
+          "type": "number",
+          "description": "Total number of cards flushed."
+        },
+        "completedTitles": {
+          "type": "array",
+          "description": "List of completed card titles archived during this flush (max 100)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the weekly flush occurred."
+        }
+      },
+      "required": [
+        "ownerId",
+        "weekLabel",
+        "deepWorkCount",
+        "lifeAdminCount",
+        "totalCount",
+        "completedTitles",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/cards/{cardId}": {
+      "schema": { "$ref": "#/entities/KanbanCard" },
+      "description": "User's personal Kanban cards synced in real time across devices."
+    },
+    "/users/{userId}/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/BoardSettings" },
+      "description": "User's board WIP cap configuration (document ID: 'board')."
+    },
+    "/users/{userId}/flushes/{flushId}": {
+      "schema": { "$ref": "#/entities/WeeklyFlush" },
+      "description": "Immutable weekly Done flush history for tracking completed work."
+    }
+  }
+}

@@ -1,0 +1,281 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Hardened global primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidKanbanCard(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'title',
+          'notes',
+          'lane',
+          'column',
+          'estimateMinutes',
+          'energy',
+          'waitingOn',
+          'order',
+          'enteredDoingAt',
+          'completedAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'title',
+          'notes',
+          'lane',
+          'column',
+          'estimateMinutes',
+          'energy',
+          'waitingOn',
+          'order',
+          'enteredDoingAt',
+          'completedAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 160
+        && data.notes is string
+        && data.notes.size() <= 1000
+        && data.lane is string
+        && data.lane in ['deep_work', 'life_admin']
+        && data.column is string
+        && data.column in ['backlog', 'ready', 'doing', 'done', 'waiting']
+        && data.estimateMinutes is number
+        && data.estimateMinutes >= 5
+        && data.estimateMinutes <= 240
+        && data.energy is string
+        && data.energy in ['high_focus', 'low_energy']
+        && data.waitingOn is string
+        && data.waitingOn.size() <= 200
+        && data.order is number
+        && data.order >= 0
+        && data.order <= 10000000000000
+        && data.enteredDoingAt is number
+        && data.enteredDoingAt >= 0
+        && data.completedAt is number
+        && data.completedAt >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBoardSettings(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'deepWorkWipCap',
+          'lifeAdminWipCap',
+          'readyCap',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'deepWorkWipCap',
+          'lifeAdminWipCap',
+          'readyCap',
+          'showLifeLane',
+          'showWaitingTray',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.deepWorkWipCap is number
+        && data.deepWorkWipCap >= 1
+        && data.deepWorkWipCap <= 2
+        && data.lifeAdminWipCap is number
+        && data.lifeAdminWipCap >= 1
+        && data.lifeAdminWipCap <= 2
+        && data.readyCap is number
+        && data.readyCap >= 3
+        && data.readyCap <= 5
+        && (!('showLifeLane' in data) || data.showLifeLane is bool)
+        && (!('showWaitingTray' in data) || data.showWaitingTray is bool)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWeeklyFlush(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'weekLabel',
+          'deepWorkCount',
+          'lifeAdminCount',
+          'totalCount',
+          'completedTitles',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'weekLabel',
+          'deepWorkCount',
+          'lifeAdminCount',
+          'totalCount',
+          'completedTitles',
+          'createdAt'
+        ])
+        && data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.weekLabel is string
+        && data.weekLabel.size() >= 1
+        && data.weekLabel.size() <= 64
+        && data.deepWorkCount is number
+        && data.deepWorkCount >= 0
+        && data.deepWorkCount <= 500
+        && data.lifeAdminCount is number
+        && data.lifeAdminCount >= 0
+        && data.lifeAdminCount <= 500
+        && data.totalCount is number
+        && data.totalCount >= 1
+        && data.totalCount <= 1000
+        && data.totalCount == data.deepWorkCount + data.lifeAdminCount
+        && data.completedTitles is list
+        && data.completedTitles.size() <= 100
+        && (data.completedTitles.size() == 0 || (data.completedTitles[0] is string && data.completedTitles[0].size() <= 160))
+        && data.createdAt is timestamp;
+    }
+
+    // Collection: /users/{userId}/cards/{cardId}
+    match /users/{userId}/cards/{cardId} {
+      allow get: if isOwner(userId)
+        && isValidId(userId)
+        && isValidId(cardId)
+        && existing().ownerId == request.auth.uid;
+
+      allow list: if isOwner(userId)
+        && isValidId(userId)
+        && resource.data.ownerId == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isOwner(userId)
+        && isValidId(userId)
+        && isValidId(cardId)
+        && isValidKanbanCard(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isOwner(userId)
+        && isValidId(userId)
+        && isValidId(cardId)
+        && isValidKanbanCard(incoming(), userId)
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Edit card details
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'notes', 'lane', 'estimateMinutes', 'energy', 'waitingOn', 'updatedAt']) ||
+          // Action 2: Move card across columns/lanes or reorder
+          incoming().diff(existing()).affectedKeys().hasOnly(['column', 'lane', 'order', 'enteredDoingAt', 'completedAt', 'waitingOn', 'updatedAt'])
+        );
+
+      allow delete: if isVerifiedUser()
+        && isOwner(userId)
+        && isValidId(userId)
+        && isValidId(cardId)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    // Collection: /users/{userId}/settings/{settingId}
+    match /users/{userId}/settings/{settingId} {
+      allow get: if isOwner(userId)
+        && isValidId(userId)
+        && settingId == 'board'
+        && existing().ownerId == request.auth.uid;
+
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isOwner(userId)
+        && isValidId(userId)
+        && settingId == 'board'
+        && isValidBoardSettings(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isOwner(userId)
+        && isValidId(userId)
+        && settingId == 'board'
+        && isValidBoardSettings(incoming(), userId)
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Update WIP limits and/or board visibility preferences
+          incoming().diff(existing()).affectedKeys().hasOnly(['deepWorkWipCap', 'lifeAdminWipCap', 'readyCap', 'showLifeLane', 'showWaitingTray', 'updatedAt'])
+        );
+
+      allow delete: if false;
+    }
+
+    // Collection: /users/{userId}/flushes/{flushId}
+    match /users/{userId}/flushes/{flushId} {
+      allow get: if isOwner(userId)
+        && isValidId(userId)
+        && isValidId(flushId)
+        && existing().ownerId == request.auth.uid;
+
+      allow list: if isOwner(userId)
+        && isValidId(userId)
+        && resource.data.ownerId == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isOwner(userId)
+        && isValidId(userId)
+        && isValidId(flushId)
+        && isValidWeeklyFlush(incoming(), userId)
+        && incoming().createdAt == request.time;
+
+      // Weekly flush records are immutable historical logs
+      allow update: if false;
+
+      allow delete: if isVerifiedUser()
+        && isOwner(userId)
+        && isValidId(userId)
+        && isValidId(flushId)
+        && existing().ownerId == request.auth.uid;
+    }
+  }
+}

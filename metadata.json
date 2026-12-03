@@ -1,0 +1,6 @@
+{
+  "name": "Pull & Flow",
+  "description": "Minimal personal Kanban planner with dual swimlanes, WIP limits, waiting parking spot, and real-time multi-device sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
